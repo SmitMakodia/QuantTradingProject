@@ -8,9 +8,6 @@ figures below are **simulated historical backtest results on a held-out window**
 not a prediction of future performance. Read
 [Limitations & benchmark comparison](#limitations--benchmark-comparison) before interpreting them.
 
-A full evidence package — independently reproduced metrics, a buy-and-hold benchmark, a 17-run ledger, and the
-known-defect list — is in [`rework-proof/`](rework-proof/).
-
 **Not investment advice.** This is a research and simulation tool. It produces historical backtest results, not
 investment recommendations, and it places no real orders. Past simulated performance does not indicate future
 results. Licensed under [MIT](LICENSE); use at your own risk.
@@ -139,8 +136,7 @@ flowchart TD
 ## Limitations & Benchmark Comparison
 
 The returns above are meaningless without the comparison the pipeline itself never computed. It was computed
-externally and is reproducible via
-[`rework-proof/analysis/compute_evidence_metrics.py`](rework-proof/analysis/compute_evidence_metrics.py).
+externally, from the same run artifacts and Parquet data, over the identical test window.
 
 ### The strategy underperformed buy-and-hold on absolute return
 
@@ -185,15 +181,11 @@ USD instruments). Recomputed from the same equity curve: **1.179** at rf=0, **0.
 6. **Barrier touches are evaluated on Close only**, never intrabar High/Low, which understates both stops and
    targets. The first 13 rows per ticker also receive a fabricated `Hold` label.
 7. **Results vary substantially across runs.** 17 run directories exist; Crypto returns range from 0.00% to
-   86.11% (median 63.63%) and include two negative-Sharpe runs. The full ledger is in
-   [`rework-proof/analysis/metrics.md`](rework-proof/analysis/metrics.md).
+   86.11% (median 63.63%) and include two negative-Sharpe runs.
 8. **Dashboard signal markers are not executed trades** — they use a 0.60/0.70 threshold and apply none of the
    position cap, regime filter, or circuit breaker that the backtest enforces at 0.55/0.65.
 9. **No automated tests and no CI.**
 10. **Not deployed, unauthenticated, `debug=True`.** Safe as a single-user local tool; not safe to expose.
-
-Full known-defect list with `file:line` references:
-[`rework-proof/08-security-privacy-and-limitations.md`](rework-proof/08-security-privacy-and-limitations.md).
 
 ---
 
