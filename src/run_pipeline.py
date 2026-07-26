@@ -153,7 +153,7 @@ def main():
     print(f"\nTotal pipeline time: {elapsed/60:.1f} minutes")
     print("\nOpen the unified dashboard:")
     print("  python src/app.py")
-    print("  -> http://127.0.0.1:8050  (switch to 'Combined' mode)")
+    print("  -> http://127.0.0.1:8015  (switch to 'Combined' mode)")
 
 
 if __name__ == '__main__':

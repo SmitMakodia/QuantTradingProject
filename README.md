@@ -1,6 +1,19 @@
-# QuantTrading Engine
+# QuantTrading Project
 
-> **A production-grade LightGBM-based quantitative trading system with triple-barrier labeling, Optuna hyperparameter search, ATR-driven risk management, and a unified backtesting pipeline for Crypto and US Tech equities.**
+> **A LightGBM-based quantitative research pipeline with triple-barrier labeling, Optuna hyperparameter search, ATR-driven risk management, and a unified backtesting pipeline for Crypto and US Tech equities.**
+
+**Status: local research prototype — simulation only.** It runs from the command line on one machine, places no
+orders, and connects to no broker or exchange. The dashboard binds `127.0.0.1:8015` and is not deployed. All
+figures below are **simulated historical backtest results on a held-out window**, not investment outcomes and
+not a prediction of future performance. Read
+[Limitations & benchmark comparison](#limitations--benchmark-comparison) before interpreting them.
+
+A full evidence package — independently reproduced metrics, a buy-and-hold benchmark, a 17-run ledger, and the
+known-defect list — is in [`rework-proof/`](rework-proof/).
+
+**Not investment advice.** This is a research and simulation tool. It produces historical backtest results, not
+investment recommendations, and it places no real orders. Past simulated performance does not indicate future
+results. Licensed under [MIT](LICENSE); use at your own risk.
 
 ---
 
@@ -39,7 +52,7 @@ flowchart TD
         D1[Train cut: 2023-09-01\nTimeSeriesSplit n=5 gap=5]
         D2[Optuna TPE Sampler\n50 trials · seed=42\nMinimise CV log-loss]
         D3[Best Params\nnum_leaves · lr · fractions\nλ_L1 · λ_L2 · min_child]
-        D4[Final Refit\nAdaptive rounds\nmax 600 · min 3000\nAll training data]
+        D4[Final Refit\nAdaptive rounds\nfloor 600 · ceiling 3000\nAll training data]
         D5[Artifacts\nlgbm_model.pkl\nfeatures.json\nrun_config.json\nshap_buy_signals.png]
         D1 --> D2 --> D3 --> D4 --> D5
     end
@@ -117,6 +130,71 @@ flowchart TD
 | Combined Return | **121.08%** |
 | Test Period | 31 months (Sep 2023 – Apr 2026) |
 
+> Note on units: capital is labeled in rupees, but every instrument traded is USD-denominated and no FX
+> conversion exists anywhere in the code. Percentages are unaffected; absolute figures should be read as
+> "units of starting capital".
+
+---
+
+## Limitations & Benchmark Comparison
+
+The returns above are meaningless without the comparison the pipeline itself never computed. It was computed
+externally and is reproducible via
+[`rework-proof/analysis/compute_evidence_metrics.py`](rework-proof/analysis/compute_evidence_metrics.py).
+
+### The strategy underperformed buy-and-hold on absolute return
+
+| | Crypto | US Tech |
+|:---|---:|---:|
+| Strategy return | 74.27% | 167.89% |
+| **Equal-weight buy-and-hold, same window, zero fees** | **187.94%** | **388.65%** |
+| Difference | **−113.67 pp** | **−220.77 pp** |
+| Best single ticker held | SOL-USD +329.56% | PLTR +816.40% |
+
+The test window covers a strong bull phase in both markets. A strategy that is out of the market 43.9% of days
+(Crypto) cannot keep pace with a permanently-invested benchmark.
+
+### On risk-adjusted terms it did better than buy-and-hold
+
+| | Crypto strategy | Crypto B&H | US strategy | US B&H |
+|:---|---:|---:|---:|---:|
+| Annualised volatility | **19.30%** | 62.60% | **25.70%** | 55.52% |
+| Max drawdown | **22.18%** | 59.13% | **23.07%** | 41.56% |
+| Sharpe (rf = 0) | **1.179** | 0.948 | **1.572** | 1.351 |
+| Beta to B&H | **0.194** | 1.00 | **0.335** | 1.00 |
+| Annualised alpha | **+11.24%** | — | **+15.28%** | — |
+
+Lower absolute return, better risk-adjusted return, roughly a fifth to a third of the market exposure. Which
+profile is preferable depends on the risk mandate — this project does not claim one dominates.
+
+Note the Sharpe of 0.49 in the table above uses Backtrader's `riskfreerate=0.065` (a rupee-style rate applied to
+USD instruments). Recomputed from the same equity curve: **1.179** at rf=0, **0.842** at rf=6.5%.
+
+### Known limitations
+
+1. **Bull-market-only evaluation.** Benchmarks returned 188% and 389% over the test window; behaviour in a
+   sustained bear market is untested.
+2. **CV gap is smaller than the label horizon.** `TimeSeriesSplit(gap=5)` against a 20-bar triple barrier means
+   cross-validation folds leak, so the tuning objective is optimistic.
+3. **No purge or embargo at the split boundary** — labels are computed before the split, so training rows within
+   20 bars of 2023-09-01 draw on test-period prices.
+4. **Training is not reproducible.** No LightGBM seed is set while `bagging_fraction`/`feature_fraction` are
+   tuned. Evaluating a *saved* model is exactly reproducible; retraining is not.
+5. **Accuracy is at or below the majority-class baseline** (41.66% vs 41.50% Crypto; 43.70% vs 45.63% US), and
+   the Hold class is effectively never predicted.
+6. **Barrier touches are evaluated on Close only**, never intrabar High/Low, which understates both stops and
+   targets. The first 13 rows per ticker also receive a fabricated `Hold` label.
+7. **Results vary substantially across runs.** 17 run directories exist; Crypto returns range from 0.00% to
+   86.11% (median 63.63%) and include two negative-Sharpe runs. The full ledger is in
+   [`rework-proof/analysis/metrics.md`](rework-proof/analysis/metrics.md).
+8. **Dashboard signal markers are not executed trades** — they use a 0.60/0.70 threshold and apply none of the
+   position cap, regime filter, or circuit breaker that the backtest enforces at 0.55/0.65.
+9. **No automated tests and no CI.**
+10. **Not deployed, unauthenticated, `debug=True`.** Safe as a single-user local tool; not safe to expose.
+
+Full known-defect list with `file:line` references:
+[`rework-proof/08-security-privacy-and-limitations.md`](rework-proof/08-security-privacy-and-limitations.md).
+
 ---
 
 ## Dashboard Preview
@@ -167,8 +245,8 @@ The best parameters found for each universe:
 | `bagging_fraction` | 0.590 |
 | `bagging_freq` | 4 |
 | `min_child_samples` | 90 |
-| `lambda_l1` | 0.5242 |
-| `lambda_l2` | 0.0731 |
+| `lambda_l1` | 0.5238 |
+| `lambda_l2` | 0.0726 |
 | `num_boost_round` | **600** *(adaptive floor)* |
 
 #### US Tech (output_0012)
@@ -183,7 +261,7 @@ The best parameters found for each universe:
 | `min_child_samples` | 88 |
 | `lambda_l1` | 0.000384 |
 | `lambda_l2` | 5.78 × 10⁻⁶ |
-| `num_boost_round` | **690** *(13.0 / lr)* |
+| `num_boost_round` | **800** *(per `training.log`)* |
 
 The final model is trained on **all** training data (no holdout) using a round count derived from the formula:
 
